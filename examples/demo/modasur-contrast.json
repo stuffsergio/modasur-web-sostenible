@@ -1,0 +1,16 @@
+{
+  "pairs": [
+    {
+      "label": "Texto cuerpo sobre fondo (fallo deliberado)",
+      "foreground": "#999999",
+      "background": "#ffffff",
+      "large": false
+    },
+    {
+      "label": "Titular grande",
+      "foreground": "#666666",
+      "background": "#ffffff",
+      "large": true
+    }
+  ]
+}

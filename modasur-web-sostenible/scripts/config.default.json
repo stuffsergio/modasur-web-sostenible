@@ -1,0 +1,16 @@
+{
+  "pageWeightBudgetKb": 1024,
+  "maxSingleImageKb": 200,
+  "lighthouse": {
+    "performanceMinScore": 0.75,
+    "categories": ["performance", "accessibility"]
+  },
+  "co2": {
+    "greenHosting": false,
+    "dataCache": true
+  },
+  "contrast": {
+    "normalText": 4.5,
+    "largeText": 3
+  }
+}

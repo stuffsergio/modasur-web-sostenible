@@ -1,0 +1,48 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  padding: 1rem;
+  background: #ffffff;
+  color: #111;
+}
+
+.title-low-contrast {
+  color: #999999;
+}
+
+.body-low-contrast {
+  color: #aaaaaa;
+  font-size: 14px;
+}
+
+.icon-only {
+  width: 40px;
+  height: 40px;
+  background: #c45c26 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E") center no-repeat;
+  border: none;
+}
+
+.cookie-banner {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #222;
+  padding: 0.5rem;
+}
+
+.cookie-fine-print {
+  font-size: 10px;
+  color: #888;
+}
+
+.btn-accept {
+  font-size: 18px;
+  padding: 12px 24px;
+}
+
+.btn-reject {
+  font-size: 11px;
+  padding: 4px 8px;
+  opacity: 0.7;
+}
