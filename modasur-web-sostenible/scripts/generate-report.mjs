@@ -82,7 +82,11 @@ export async function generateReport(options = {}) {
 
 const isMain = process.argv[1]?.endsWith('generate-report.mjs');
 if (isMain) {
+  const reportOnly = process.env.MODASUR_REPORT_ONLY === '1';
   const { path, result } = await generateReport();
   console.log(`Informe escrito en ${path} (${result.issues.length} hallazgos)`);
+  if (reportOnly) {
+    process.exit(0);
+  }
   process.exit(result.passed ? 0 : 1);
 }

@@ -1,0 +1,54 @@
+# Plantilla para el repositorio de la tienda ModaSur (puerta estricta).
+# Copia a .github/workflows/ y ajusta --target a tu carpeta de build estático.
+name: ModaSur — puerta de producción (cliente)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  sostenible-strict:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Servir sitio estático
+        run: npx --yes serve TU_CARPETA_WEB -p 4173 &
+
+      - run: npx --yes wait-on http://127.0.0.1:4173 --timeout 120000
+
+      - name: Comprobaciones (falla si supera presupuestos)
+        run: |
+          mkdir -p .modasur-reports
+          node modasur-web-sostenible/scripts/run-checks.mjs \
+            --target TU_CARPETA_WEB \
+            --url http://127.0.0.1:4173
+
+      - name: Informe en PR
+        if: always()
+        env:
+          MODASUR_REPORT_ONLY: "1"
+        run: |
+          node modasur-web-sostenible/scripts/generate-report.mjs \
+            --target TU_CARPETA_WEB \
+            --url http://127.0.0.1:4173 \
+            --output .modasur-reports/informe-ci.md
+
+      - name: Resumen del job
+        if: always()
+        run: |
+          echo "## Informe ModaSur" >> $GITHUB_STEP_SUMMARY
+          cat .modasur-reports/informe-ci.md >> $GITHUB_STEP_SUMMARY || true

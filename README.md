@@ -75,7 +75,9 @@ node modasur-web-sostenible/scripts/run-checks.mjs --target examples/demo --url 
 
 ## CI
 
-Copia `.github/workflows/modasur-sostenible-ci.yml` al repositorio de la tienda. En **este** repo la puerta verifica que la demo **sí** dispara hallazgos; en producción sustituye `examples/demo` por tu artefacto estático y **falla** cuando `run-checks.mjs` no pase.
+En **este** repositorio, el workflow genera el informe sin fallar por hallazgos de la demo y ejecuta `verify-demo-ci.mjs` (comprueba que la página de prueba dispara los avisos esperados).
+
+Para la **tienda ModaSur**, copia la plantilla estricta `modasur-web-sostenible/assets/ci/modasur-sostenible-ci.client.yml` a `.github/workflows/` y sustituye `TU_CARPETA_WEB`; allí `run-checks.mjs` **bloquea** el merge si se superan presupuestos.
 
 El informe se publica en el resumen del job y como comentario en PRs.
 
