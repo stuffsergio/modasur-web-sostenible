@@ -1,0 +1,6 @@
+node_modules/
+.modasur-reports/
+examples/demo/hero-heavy.jpg
+examples/demo/banner-extra.jpg
+.DS_Store
+*.log

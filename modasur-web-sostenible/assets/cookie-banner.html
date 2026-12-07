@@ -1,0 +1,59 @@
+<!--
+  Banner cookies RGPD/AEPD — ModaSur
+  «Rechazar» y «Aceptar» mismos tamaño y peso visual.
+  Ajusta textos y enlaces a la política de privacidad del cliente.
+-->
+<div id="modasur-cookie-consent" class="cookie-consent" role="dialog" aria-labelledby="cookie-title" aria-describedby="cookie-desc">
+  <h2 id="cookie-title">Preferencias de cookies</h2>
+  <p id="cookie-desc">
+    Usamos cookies técnicas para el carrito y cookies analíticas (con tu permiso) para mejorar la tienda.
+    Puedes aceptar todas, rechazar las no esenciales o leer la
+    <a href="/legal/politica-cookies.html">política de cookies</a>.
+  </p>
+  <div class="cookie-consent__actions">
+    <button type="button" class="cookie-consent__btn cookie-consent__btn--secondary" id="cookie-reject">
+      Rechazar
+    </button>
+    <button type="button" class="cookie-consent__btn cookie-consent__btn--primary" id="cookie-accept">
+      Aceptar
+    </button>
+  </div>
+</div>
+<style>
+  .cookie-consent {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 1.25rem;
+    background: #1a1a1a;
+    color: #f5f5f5;
+    font-size: 1rem;
+    line-height: 1.5;
+    z-index: 9999;
+  }
+  .cookie-consent a { color: #9fd4ff; }
+  .cookie-consent__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+  .cookie-consent__btn {
+    font-size: 1rem;
+    padding: 0.75rem 1.25rem;
+    min-width: 9rem;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 2px solid transparent;
+  }
+  .cookie-consent__btn--primary {
+    background: #c45c26;
+    color: #fff;
+  }
+  .cookie-consent__btn--secondary {
+    background: #f5f5f5;
+    color: #1a1a1a;
+    border-color: #1a1a1a;
+  }
+</style>

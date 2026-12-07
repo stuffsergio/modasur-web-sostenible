@@ -1,0 +1,109 @@
+name: ModaSur — comprobaciones sostenibles
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  sostenible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Preparar demo
+        run: node modasur-web-sostenible/scripts/prepare-demo.mjs
+
+      - name: Preparar carpetas de informe
+        run: mkdir -p .modasur-reports
+
+      - name: Servir demo
+        run: npx --yes serve examples/demo -p 4173 &
+
+      - name: Esperar servidor
+        run: npx --yes wait-on http://127.0.0.1:4173 --timeout 60000
+
+      - name: Comprobaciones (solo registro JSON)
+        id: checks
+        env:
+          MODASUR_SKIP_LIGHTHOUSE: "1"
+        run: |
+          node modasur-web-sostenible/scripts/run-checks.mjs \
+            --target examples/demo \
+            --url http://127.0.0.1:4173 \
+            --json > .modasur-reports/checks.json || true
+
+      - name: Accesibilidad (pa11y, informativo)
+        continue-on-error: true
+        env:
+          PUPPETEER_ARGS: --no-sandbox
+        run: |
+          npx pa11y http://127.0.0.1:4173 --standard WCAG2AA --threshold 999 \
+            --chromeLaunchConfig.args[0]=--no-sandbox || true
+
+      - name: Lighthouse (informativo)
+        continue-on-error: true
+        run: |
+          npx lighthouse http://127.0.0.1:4173 \
+            --output=json \
+            --output-path=.modasur-reports/lighthouse.json \
+            --chrome-flags="--headless --no-sandbox" \
+            --only-categories=performance,accessibility \
+            --quiet || true
+
+      - name: Generar informe Markdown
+        env:
+          MODASUR_REPORT_ONLY: "1"
+          MODASUR_SKIP_LIGHTHOUSE: "1"
+        run: |
+          node modasur-web-sostenible/scripts/generate-report.mjs \
+            --target examples/demo \
+            --url http://127.0.0.1:4173 \
+            --output .modasur-reports/informe-ci.md
+
+      - name: Resumen del job
+        if: always()
+        run: |
+          echo "## Informe ModaSur (CI)" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          cat .modasur-reports/informe-ci.md >> $GITHUB_STEP_SUMMARY
+
+      - name: Comentario en PR
+        if: github.event_name == 'pull_request' && always()
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = '.modasur-reports/informe-ci.md';
+            if (!fs.existsSync(path)) return;
+            const body = fs.readFileSync(path, 'utf8');
+            const max = 60000;
+            const content = body.length > max ? body.slice(0, max) + '\n\n…(truncado)' : body;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number,
+              body: '### Informe automático modasur-web-sostenible\n\n' + content
+            });
+
+      - name: Verificar que la demo dispara hallazgos esperados
+        run: |
+          node modasur-web-sostenible/scripts/verify-demo-ci.mjs \
+            --target examples/demo \
+            --url http://127.0.0.1:4173
+
+      # Puerta estricta para el cliente: modasur-web-sostenible/assets/ci/modasur-sostenible-ci.client.yml

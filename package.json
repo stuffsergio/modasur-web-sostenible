@@ -1,0 +1,29 @@
+{
+  "name": "modasur-web-sostenible",
+  "version": "1.0.0",
+  "description": "Skill y herramientas de comprobación para desarrollo web sostenible (ModaSur Online S.L.)",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "modasur:checks": "node modasur-web-sostenible/scripts/run-checks.mjs",
+    "modasur:report": "node modasur-web-sostenible/scripts/generate-report.mjs",
+    "modasur:compress": "node modasur-web-sostenible/scripts/compress-media.mjs",
+    "modasur:demo": "node modasur-web-sostenible/scripts/prepare-demo.mjs && npm run modasur:checks -- --target examples/demo --url http://127.0.0.1:4173",
+    "modasur:serve-demo": "npx --yes serve examples/demo -p 4173"
+  },
+  "dependencies": {
+    "@tgwf/co2": "^0.19.0",
+    "cheerio": "^1.0.0",
+    "glob": "^11.0.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "@axe-core/cli": "^4.10.0",
+    "@lhci/cli": "^0.14.0",
+    "pa11y": "^8.0.0",
+    "serve": "^14.2.4"
+  }
+}
