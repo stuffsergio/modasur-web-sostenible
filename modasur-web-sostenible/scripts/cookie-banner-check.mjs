@@ -51,6 +51,7 @@ export function checkCookieBanners(targetDir) {
         file: htmlPath,
         detail: 'Banner de cookies con poco texto explicativo',
         ods: [12],
+        meta: { ref: 'no-explanation', chars: text.trim().length, minChars: 40 },
       });
     }
 
@@ -69,6 +70,7 @@ export function checkCookieBanners(targetDir) {
         file: htmlPath,
         detail: 'No se encontró un control visible de «Rechazar» en el banner de cookies',
         ods: [12],
+        meta: { ref: 'reject-missing', reason: 'missing' },
       });
     }
 
@@ -89,6 +91,7 @@ export function checkCookieBanners(targetDir) {
           file: htmlPath,
           detail: `«Rechazar» parece más pequeño que «Aceptar» (${fontR}px vs ${fontA}px)`,
           ods: [12],
+          meta: { ref: 'reject-small', fontReject: fontR, fontAccept: fontA },
         });
       }
       const styleReject = $r.attr('style') || '';
@@ -111,6 +114,7 @@ export function checkCookieBanners(targetDir) {
           file: htmlPath,
           detail: 'El botón «Rechazar» está oculto o muy atenuado (patrón oscuro)',
           ods: [12],
+          meta: { ref: 'reject-attenuated', reason: 'attenuated', opacity },
         });
       }
     }

@@ -59,6 +59,47 @@ MODASUR_SKIP_LIGHTHOUSE=1 node modasur-web-sostenible/scripts/run-checks.mjs --t
 node modasur-web-sostenible/scripts/generate-report.mjs --target examples/demo --output docs/informe-ejemplo.md
 ```
 
+### Dos informes: `informe.md` + `informe_implementacion.md`
+
+`generate-report.mjs` genera **dos archivos** en la misma carpeta:
+
+| Archivo | Para quién | Contenido |
+| --- | --- | --- |
+| `informe.md` | Personas (equipo, cliente, clase) | Resumen, hallazgos, mapa **ODS 3, 8, 10, 12, 13** y, con `--baseline`, la comparativa antes/después |
+| `informe_implementacion.md` | **El siguiente agente de IA** (Cursor, Claude Code, Copilot, Codex) | Prompt ejecutable: rol y objetivo, reglas obligatorias, tareas priorizadas (🔴 bloqueantes → 🟡 mejoras) con **archivo exacto, elemento, valor actual → objetivo y acción exacta**, comandos de verificación y criterios de aceptación. Si no hay fallos: «Sin correcciones pendientes» |
+
+Ejemplos reales generados sobre `examples/demo`: [`docs/informe-ejemplo.md`](docs/informe-ejemplo.md), [`docs/informe_implementacion-ejemplo.md`](docs/informe_implementacion-ejemplo.md) y el [comentario de PR de ejemplo](docs/pr-comment-ejemplo.md).
+
+```bash
+# Genera informe.md + informe_implementacion.md (misma carpeta)
+node modasur-web-sostenible/scripts/generate-report.mjs --target examples/demo --output .modasur-reports/informe.md
+
+# Ruta propia para el prompt / solo el informe ejecutivo
+... --implementation-output docs/prompt.md
+... --no-implementation
+```
+
+**Flujo con agentes:** (1) el CI o tú generáis los informes → (2) abres el agente y le pasas `informe_implementacion.md` (por ejemplo: «Aplica `.modasur-reports/informe_implementacion.md`») → (3) el agente aplica las tareas, ejecuta los comandos de verificación y regenera ambos informes → (4) repites hasta «Sin correcciones pendientes».
+
+### Comparativa antes/después y comentario en Pull Requests
+
+```bash
+# 1) Medir la rama base (main) y guardar el JSON
+node modasur-web-sostenible/scripts/run-checks.mjs --target <web-en-main> --json-output baseline.json
+# 2) Medir el PR comparando con la base (informe.md incluye la comparativa)
+node modasur-web-sostenible/scripts/generate-report.mjs --target <web> --output informe.md \
+  --json-output current.json --baseline baseline.json
+# 3) Comentario Markdown del PR
+node modasur-web-sostenible/scripts/format-pr-comment.mjs --current current.json --baseline baseline.json \
+  --implementation informe_implementacion.md --output pr-comment.md
+```
+
+La comparativa incluye peso (KB) y CO₂ por visita antes/después con su delta, hallazgos **nuevos vs. resueltos** por categoría (peso, HTML/medios, contraste, cookies, accesibilidad) y el estado de los **ODS 3, 8, 10, 12, 13** (mejorado / empeorado / sin cambios; el 3 y el 8 no se miden con scripts de front-end).
+
+El comentario del PR lleva el marcador oculto `<!-- modasur-sostenible-pr-comment -->`: el workflow **actualiza el mismo comentario en cada push** en vez de crear uno nuevo, y añade un `<details>` desplegable «Prompt listo para el siguiente agente (informe_implementacion.md)» (truncado con aviso al artifact si superase el límite de GitHub). Ambos informes se suben como artifact `modasur-informes`.
+
+Autotest local (sin red ni navegador): `npm test`.
+
 Con servidor local (pa11y / Lighthouse):
 
 ```bash
@@ -79,7 +120,7 @@ En **este** repositorio, el workflow genera el informe sin fallar por hallazgos 
 
 Para la **tienda ModaSur**, copia la plantilla estricta `modasur-web-sostenible/assets/ci/modasur-sostenible-ci.client.yml` a `.github/workflows/` y sustituye `TU_CARPETA_WEB`; allí `run-checks.mjs` **bloquea** el merge si se superan presupuestos.
 
-El informe se publica en el resumen del job y como comentario en PRs.
+En `pull_request`, el workflow mide `main` (con git worktree) y el PR, genera `informe.md` + `informe_implementacion.md`, los sube como artifact y **crea o actualiza** el comentario con la tabla **Antes (`main`) vs. Después (este PR)** y el prompt para el siguiente agente. Requiere `permissions: { contents: read, pull-requests: write }` (ya incluido en las plantillas). Los informes también aparecen en el resumen del job.
 
 ## Configuración
 

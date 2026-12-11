@@ -1,11 +1,47 @@
 #!/usr/bin/env node
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname, relative, basename } from 'node:path';
 import { runAllChecks } from './run-checks.mjs';
 import { parseArgs } from './lib/config.mjs';
 import { formatOdsList } from './lib/ods.mjs';
+import { CATEGORIES } from './lib/issue-meta.mjs';
+import {
+  buildSnapshot,
+  loadBaseline,
+  compareSnapshots,
+  formatDelta,
+  ODS_STATUS_LABELS,
+  ODS_TRACKED,
+} from './lib/snapshot.mjs';
+import { renderImplementation } from './lib/implementation.mjs';
 
-function renderMarkdown(result) {
+function renderComparison(c) {
+  const lines = [
+    '## Comparativa con la rama base (antes vs. después)',
+    '',
+    '| Métrica | Antes (base) | Después | Δ |',
+    '| --- | --- | --- | --- |',
+    `| Peso total | ${c.base.totalKb} KB | ${c.current.totalKb} KB | ${formatDelta(c.delta.kb, 'KB', 0, c.delta.kbPercent)} |`,
+    `| CO₂ por visita | ${c.base.co2.toFixed(4)} g | ${c.current.co2.toFixed(4)} g | ${formatDelta(c.delta.co2, 'g', 4, c.delta.co2Percent)} |`,
+    `| Hallazgos | ${c.base.issues} | ${c.current.issues} | ${formatDelta(c.delta.issues)} (nuevos ${c.newIssues.length}, resueltos ${c.resolvedIssues.length}) |`,
+    '',
+    '| Categoría | Antes | Después | Nuevos | Resueltos |',
+    '| --- | --- | --- | --- | --- |',
+    ...Object.values(c.categories).map(
+      (x) => `| ${x.label} | ${x.before} | ${x.after} | ${x.new} | ${x.resolved} |`
+    ),
+    '',
+    '| ODS | Antes | Después | Estado |',
+    '| --- | --- | --- | --- |',
+    ...ODS_TRACKED.map(
+      (n) => `| ${c.ods[n].label} | ${c.ods[n].before} | ${c.ods[n].after} | ${ODS_STATUS_LABELS[c.ods[n].status]} |`
+    ),
+    '',
+  ];
+  return lines.join('\n');
+}
+
+function renderMarkdown(result, snapshot, comparison, implementationName) {
   const now = new Date().toISOString().slice(0, 10);
   const lines = [
     `# Informe ModaSur — Web sostenible (${now})`,
@@ -28,6 +64,7 @@ function renderMarkdown(result) {
     '- Percentil 10 móvil: **516 KB** (referencia de sitios ligeros)',
     '- Presupuesto por defecto del skill: **1 024 KB** (~1 MB), configurable en `modasur-sostenible.config.json`',
     '',
+    ...(comparison ? [renderComparison(comparison)] : []),
     '## Hallazgos y ODS',
     '',
   ];
@@ -35,16 +72,22 @@ function renderMarkdown(result) {
   if (result.issues.length === 0) {
     lines.push('_Sin hallazgos en esta ejecución._', '');
   } else {
-    lines.push('| ID | Detalle | ODS |', '| --- | --- | --- |');
-    for (const issue of result.issues) {
+    lines.push('| ID | Categoría | Detalle | ODS |', '| --- | --- | --- | --- |');
+    for (const issue of snapshot.issues) {
       lines.push(
-        `| \`${issue.id}\` | ${issue.detail.replace(/\|/g, '\\|')} | ${formatOdsList(issue.ods || [])} |`
+        `| \`${issue.id}\` | ${CATEGORIES[issue.category] || issue.category} | ${issue.detail.replace(/\|/g, '\\|')} | ${formatOdsList(issue.ods || [])} |`
       );
     }
     lines.push('');
   }
 
   lines.push(
+    ...(implementationName && result.issues.length
+      ? [
+          `> **Siguiente paso para el agente de IA:** abre \`${implementationName}\` (prompt con las tareas exactas) y aplícalo.`,
+          '',
+        ]
+      : []),
     '## Comprobaciones de cookies y accesibilidad',
     '',
     `- Banner cookies / RGPD: ${result.issues.some((i) => i.id.startsWith('cookie')) ? '⚠ revisar' : '✓ sin patrones oscuros detectados en HTML estático'}`,
@@ -70,21 +113,53 @@ export async function generateReport(options = {}) {
     process.env.MODASUR_SKIP_LIGHTHOUSE = '1';
   }
   const result = await runAllChecks({ args, ...options });
-  const md = renderMarkdown(result);
+  const snapshot = buildSnapshot(result);
+  const baseline = args.baseline ? loadBaseline(args.baseline) : null;
+  const comparison = baseline ? compareSnapshots(baseline, snapshot) : null;
+  if (comparison) snapshot.comparison = comparison;
+
   const out =
     args.output ||
     join(result.targetDir, '.modasur-reports', `informe-${new Date().toISOString().slice(0, 10)}.md`);
-  const dir = join(out, '..');
+  const dir = dirname(out);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+
+  let implementationPath = null;
+  let implementation = null;
+  if (!args.noImplementation) {
+    implementationPath = args.implementationOutput || join(dir, 'informe_implementacion.md');
+    const implDir = dirname(implementationPath);
+    if (!existsSync(implDir)) mkdirSync(implDir, { recursive: true });
+    const rel = relative(process.cwd(), out).split('\\').join('/');
+    implementation = renderImplementation(snapshot, {
+      comparison,
+      outputHint: rel.startsWith('..') ? basename(out) : rel,
+    });
+    writeFileSync(implementationPath, implementation, 'utf8');
+  }
+
+  const md = renderMarkdown(
+    result,
+    snapshot,
+    comparison,
+    implementationPath ? implementationPath.split('\\').pop().split('/').pop() : null
+  );
   writeFileSync(out, md, 'utf8');
-  return { path: out, markdown: md, result };
+
+  if (args.jsonOutput) {
+    const jdir = dirname(args.jsonOutput);
+    if (!existsSync(jdir)) mkdirSync(jdir, { recursive: true });
+    writeFileSync(args.jsonOutput, JSON.stringify(snapshot, null, 2), 'utf8');
+  }
+  return { path: out, markdown: md, implementationPath, implementation, snapshot, comparison, result };
 }
 
 const isMain = process.argv[1]?.endsWith('generate-report.mjs');
 if (isMain) {
   const reportOnly = process.env.MODASUR_REPORT_ONLY === '1';
-  const { path, result } = await generateReport();
+  const { path, implementationPath, result } = await generateReport();
   console.log(`Informe escrito en ${path} (${result.issues.length} hallazgos)`);
+  if (implementationPath) console.log(`Prompt de implementación escrito en ${implementationPath}`);
   if (reportOnly) {
     process.exit(0);
   }
