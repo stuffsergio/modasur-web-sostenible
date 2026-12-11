@@ -47,6 +47,7 @@ export function runLighthouse(url, targetDir, config = loadConfig(targetDir)) {
           file: url,
           detail: `Puntuación rendimiento Lighthouse ${(scores.performance * 100).toFixed(0)} < ${min * 100}`,
           ods: [13],
+          meta: { ref: 'performance', score: Math.round(scores.performance * 100), min: Math.round(min * 100) },
         });
       }
     } catch {

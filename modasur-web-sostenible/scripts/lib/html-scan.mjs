@@ -1,5 +1,5 @@
 import { readFileSync, statSync, existsSync } from 'node:fs';
-import { join, extname, dirname } from 'node:path';
+import { join, extname, dirname, relative } from 'node:path';
 import { globSync } from 'glob';
 import * as cheerio from 'cheerio';
 
@@ -24,6 +24,12 @@ export function scanHtmlFiles(targetDir) {
   const issues = [];
   const media = [];
   let totalBytes = 0;
+
+  const rel = (p) => relative(targetDir, p).split('\\').join('/');
+  const snippet = ($, el) => {
+    const html = $.html(el).replace(/\s+/g, ' ').trim();
+    return html.length > 120 ? `${html.slice(0, 117)}…` : html;
+  };
 
   const countBytes = (path) => {
     if (!path || !existsSync(path)) return 0;
@@ -64,6 +70,7 @@ export function scanHtmlFiles(targetDir) {
             file: htmlPath,
             detail: `Imagen no optimizada (${ext || 'sin ext.'}): ${p}`,
             ods: [12, 13],
+            meta: { ref: rel(p), src, asset: rel(p), ext, element: snippet($, el) },
           });
         }
       }
@@ -73,6 +80,7 @@ export function scanHtmlFiles(targetDir) {
           file: htmlPath,
           detail: `Imagen sin atributo alt (índice ${i})`,
           ods: [10, 12],
+          meta: { ref: src || `img#${i}`, src, index: i, element: snippet($, el) },
         });
       }
       if (loading !== 'lazy' && i > 0) {
@@ -81,6 +89,7 @@ export function scanHtmlFiles(targetDir) {
           file: htmlPath,
           detail: `Falta loading="lazy" en imagen fuera de LCP probable: ${src}`,
           ods: [13],
+          meta: { ref: src || `img#${i}`, src, index: i, element: snippet($, el) },
         });
       }
       if (!$(el).attr('srcset') && !$(el).attr('sizes')) {
@@ -89,11 +98,12 @@ export function scanHtmlFiles(targetDir) {
           file: htmlPath,
           detail: `Sin srcset/sizes: ${src}`,
           ods: [13],
+          meta: { ref: src || `img#${i}`, src, index: i, element: snippet($, el) },
         });
       }
     });
 
-    $('video').each((_, el) => {
+    $('video').each((vi, el) => {
       const autoplay = $(el).attr('autoplay') !== undefined;
       const p = resolveAssetPath(htmlPath, $(el).attr('src'));
       if (p) media.push({ type: 'video', path: p, bytes: countBytes(p) });
@@ -103,11 +113,16 @@ export function scanHtmlFiles(targetDir) {
           file: htmlPath,
           detail: 'Vídeo con reproducción automática (autoplay)',
           ods: [13],
+          meta: {
+            ref: $(el).attr('src') || `video#${vi}`,
+            src: $(el).attr('src'),
+            element: snippet($, el),
+          },
         });
       }
     });
 
-    $('button, a[role="button"]').each((_, el) => {
+    $('button, a[role="button"]').each((bi, el) => {
       const text = $(el).text().trim();
       const aria = $(el).attr('aria-label');
       if (!text && !aria) {
@@ -116,6 +131,7 @@ export function scanHtmlFiles(targetDir) {
           file: htmlPath,
           detail: 'Botón/enlace sin texto visible ni aria-label',
           ods: [10, 12],
+          meta: { ref: snippet($, el), index: bi, element: snippet($, el) },
         });
       }
     });

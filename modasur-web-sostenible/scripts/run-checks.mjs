@@ -1,5 +1,8 @@
 #!/usr/bin/env node
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, relative } from 'node:path';
 import { loadConfig, parseArgs } from './lib/config.mjs';
+import { buildSnapshot, loadBaseline, compareSnapshots, describeComparison } from './lib/snapshot.mjs';
 import { scanHtmlFiles } from './lib/html-scan.mjs';
 import { checkCookieBanners } from './cookie-banner-check.mjs';
 import { checkContrastPairs } from './contrast-check.mjs';
@@ -24,6 +27,7 @@ export async function runAllChecks(options = {}) {
       file: targetDir,
       detail: `Peso estimado ${totalKb} KB supera el presupuesto ${budgetKb} KB`,
       ods: [12, 13],
+      meta: { ref: 'total', kb: totalKb, budgetKb },
     });
   }
 
@@ -36,6 +40,12 @@ export async function runAllChecks(options = {}) {
         file: m.path,
         detail: `Imagen ${kb} KB > máximo ${maxImg} KB`,
         ods: [12, 13],
+        meta: {
+          ref: relative(targetDir, m.path).split('\\').join('/'),
+          asset: relative(targetDir, m.path).split('\\').join('/'),
+          kb,
+          maxKb: maxImg,
+        },
       });
     }
   }
@@ -51,6 +61,7 @@ export async function runAllChecks(options = {}) {
       file: targetDir,
       detail: `CO₂ estimado ${co2.gramsPerVisit.toFixed(3)} g/visita (umbral orientativo 0,5 g)`,
       ods: [13],
+      meta: { ref: 'total', grams: co2.gramsPerVisit, threshold: 0.5, bytes: co2.bytes },
     });
   }
 
@@ -72,6 +83,8 @@ export async function runAllChecks(options = {}) {
     budgetKb,
     co2,
     lighthouse: lh.scores,
+    maxImageKb: maxImg,
+    checkedAt: new Date().toISOString(),
     contrastSkipped: contrast.skipped,
     a11ySkipped: a11y.skipped,
     lighthouseSkipped: lh.skipped || skipLh,
@@ -87,6 +100,13 @@ if (isMain) {
     process.env.MODASUR_SKIP_LIGHTHOUSE = '1';
   }
   const result = await runAllChecks({ args });
+  const baseline = args.baseline ? loadBaseline(args.baseline) : null;
+  const snapshot = buildSnapshot(result);
+  if (baseline) snapshot.comparison = compareSnapshots(baseline, snapshot);
+  if (args.jsonOutput) {
+    mkdirSync(dirname(args.jsonOutput), { recursive: true });
+    writeFileSync(args.jsonOutput, JSON.stringify(snapshot, null, 2), 'utf8');
+  }
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -96,5 +116,6 @@ if (isMain) {
         : `✗ ${result.issues.length} hallazgo(s) — ${result.totalKb} KB (presupuesto ${result.budgetKb} KB)`
     );
   }
+  if (snapshot.comparison) console.log(describeComparison(snapshot.comparison));
   process.exit(result.passed ? 0 : 1);
 }

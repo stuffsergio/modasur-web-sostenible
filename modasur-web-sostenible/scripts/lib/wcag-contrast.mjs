@@ -47,3 +47,32 @@ export function contrastRatio(fg, bg) {
 }
 
 export { parseCssColor };
+
+export function toHex({ r, g, b }) {
+  const h = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${h(r)}${h(g)}${h(b)}`;
+}
+
+/**
+ * Sugiere el color de texto más cercano al original que alcanza `required`:1
+ * sobre `bg`, mezclándolo hacia negro o blanco (lo que dé más contraste).
+ * Determinista: no depende del modelo.
+ */
+export function suggestForeground(fg, bg, required, margin = 0.05) {
+  const target = required + margin;
+  const toBlack = contrastRatio({ r: 0, g: 0, b: 0 }, bg);
+  const toWhite = contrastRatio({ r: 255, g: 255, b: 255 }, bg);
+  const end = toBlack >= toWhite ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
+  for (let step = 0; step <= 100; step++) {
+    const t = step / 100;
+    const mix = {
+      r: fg.r + (end.r - fg.r) * t,
+      g: fg.g + (end.g - fg.g) * t,
+      b: fg.b + (end.b - fg.b) * t,
+    };
+    const hex = toHex(mix);
+    const ratio = contrastRatio(parseCssColor(hex), bg);
+    if (ratio >= target) return { hex, ratio };
+  }
+  return null;
+}

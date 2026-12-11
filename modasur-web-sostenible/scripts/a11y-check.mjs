@@ -29,6 +29,7 @@ export async function runA11y(url) {
         file: url,
         detail: `${f.code}: ${f.message} (${f.selector})`,
         ods: [10, 12],
+        meta: { ref: `${f.code}|${f.selector}`, code: f.code, selector: f.selector, message: f.message },
       }));
     } catch {
       issues.push({

@@ -1,5 +1,11 @@
-# Plantilla para el repositorio de la tienda ModaSur (puerta estricta).
-# Copia a .github/workflows/ y ajusta --target a tu carpeta de build estático.
+# Plantilla para el repositorio de la tienda ModaSur (puerta estricta + comparativa en PR).
+# Copia a .github/workflows/ y sustituye TU_CARPETA_WEB por tu carpeta de build estático.
+#
+# En cada pull_request:
+#   1. Mide la rama base (main) y el PR con los mismos scripts.
+#   2. Genera informe.md (ejecutivo + ODS) e informe_implementacion.md (prompt para el siguiente agente).
+#   3. Los sube como artifacts y publica/actualiza UN comentario en el PR (antes vs. después).
+#   4. Falla el job si el PR supera presupuestos (run-checks.mjs sale con código 1).
 name: ModaSur — puerta de producción (cliente)
 
 on:
@@ -15,8 +21,12 @@ permissions:
 jobs:
   sostenible-strict:
     runs-on: ubuntu-latest
+    env:
+      MODASUR_SKIP_LIGHTHOUSE: "1" # quítalo si quieres Lighthouse en CI (más lento)
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -25,30 +35,95 @@ jobs:
 
       - run: npm ci
 
-      - name: Servir sitio estático
+      - name: Servir sitio estático (este PR)
         run: npx --yes serve TU_CARPETA_WEB -p 4173 &
 
       - run: npx --yes wait-on http://127.0.0.1:4173 --timeout 120000
 
-      - name: Comprobaciones (falla si supera presupuestos)
+      - name: Informes (este PR) — informe.md + informe_implementacion.md + JSON
+        env:
+          MODASUR_REPORT_ONLY: "1" # el informe no falla; la puerta es el paso siguiente
         run: |
           mkdir -p .modasur-reports
-          node modasur-web-sostenible/scripts/run-checks.mjs \
-            --target TU_CARPETA_WEB \
-            --url http://127.0.0.1:4173
-
-      - name: Informe en PR
-        if: always()
-        env:
-          MODASUR_REPORT_ONLY: "1"
-        run: |
           node modasur-web-sostenible/scripts/generate-report.mjs \
             --target TU_CARPETA_WEB \
             --url http://127.0.0.1:4173 \
-            --output .modasur-reports/informe-ci.md
+            --output .modasur-reports/informe.md \
+            --json-output .modasur-reports/current.json
+
+      # Baseline: misma medición sobre main (con los scripts del PR, para comparar con la misma regla).
+      - name: Medir rama base (main)
+        if: github.event_name == 'pull_request'
+        env:
+          MODASUR_REPORT_ONLY: "1"
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          git worktree add "$RUNNER_TEMP/base" FETCH_HEAD
+          # Si tu carpeta web necesita build, ejecútalo aquí dentro de "$RUNNER_TEMP/base".
+          npx --yes serve "$RUNNER_TEMP/base/TU_CARPETA_WEB" -p 4174 &
+          npx --yes wait-on http://127.0.0.1:4174 --timeout 120000
+          node modasur-web-sostenible/scripts/generate-report.mjs \
+            --target "$RUNNER_TEMP/base/TU_CARPETA_WEB" \
+            --url http://127.0.0.1:4174 \
+            --no-implementation \
+            --output .modasur-reports/base/informe.md \
+            --json-output .modasur-reports/baseline.json
+
+      - name: Formatear comentario del PR
+        if: github.event_name == 'pull_request'
+        run: |
+          node modasur-web-sostenible/scripts/format-pr-comment.mjs \
+            --current .modasur-reports/current.json \
+            --baseline .modasur-reports/baseline.json \
+            --implementation .modasur-reports/informe_implementacion.md \
+            --artifact-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --output .modasur-reports/pr-comment.md
+
+      - name: Subir informes como artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: modasur-informes
+          path: |
+            .modasur-reports/informe.md
+            .modasur-reports/informe_implementacion.md
+            .modasur-reports/current.json
+            .modasur-reports/baseline.json
+            .modasur-reports/pr-comment.md
+          if-no-files-found: ignore
+
+      - name: Comentario en PR (crea o actualiza)
+        if: github.event_name == 'pull_request' && always()
+        continue-on-error: true # PRs desde forks no tienen permiso de escritura
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const file = '.modasur-reports/pr-comment.md';
+            if (!fs.existsSync(file)) return;
+            const body = fs.readFileSync(file, 'utf8');
+            const marker = '<!-- modasur-sostenible-pr-comment -->';
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
 
       - name: Resumen del job
         if: always()
         run: |
           echo "## Informe ModaSur" >> $GITHUB_STEP_SUMMARY
-          cat .modasur-reports/informe-ci.md >> $GITHUB_STEP_SUMMARY || true
+          cat .modasur-reports/informe.md >> $GITHUB_STEP_SUMMARY || true
+
+      # Puerta de producción: falla (exit 1) si se superan presupuestos o hay hallazgos.
+      - name: Puerta estricta (falla si supera presupuestos)
+        run: |
+          node modasur-web-sostenible/scripts/run-checks.mjs \
+            --target TU_CARPETA_WEB \
+            --url http://127.0.0.1:4173

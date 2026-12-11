@@ -33,6 +33,15 @@ export function checkContrastPairs(targetDir, config = loadConfig(targetDir)) {
         file: path,
         detail: `Contraste ${ratio.toFixed(2)}:1 (${pair.label || pair.foreground} sobre ${pair.background}); mínimo ${required}:1`,
         ods: [10],
+        meta: {
+          ref: `${pair.label || ''}|${pair.foreground}|${pair.background}`,
+          label: pair.label || null,
+          foreground: pair.foreground,
+          background: pair.background,
+          large: Boolean(pair.large),
+          ratio: Number(ratio.toFixed(2)),
+          required,
+        },
       });
     }
   }
